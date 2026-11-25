@@ -1,0 +1,966 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CNC MachineCare | Giám sát & Dự đoán máy CNC</title>
+
+  <link rel="stylesheet" href="css/style.css">
+
+  <!-- Thư viện Excel. CSV vẫn hoạt động khi không có Internet. -->
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <script defer src="js/main.js?v=2"></script>
+  <script src="https://unpkg.com/lucide@0.468.0"></script>
+</head>
+
+<body>
+
+  <!-- HEADER CHUNG CHO TẤT CẢ CÁC TAB -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">▥</span>
+      <strong>CNC MachineCare</strong>
+    </div>
+
+    <span class="brand-subtitle">
+      Giám sát &amp; Dự đoán tình trạng máy CNC
+    </span>
+
+    <div class="top-tools">
+      <button id="noticeBtn" title="Thông báo" aria-label="Thông báo">♧</button>
+      <button id="helpBtn" title="Hướng dẫn" aria-label="Hướng dẫn">?</button>
+      <button id="accountBtn" title="Tài khoản" aria-label="Tài khoản">●</button>
+    </div>
+  </header>
+
+  <!-- MENU NGANG CỐ ĐỊNH VỀ BỐ CỤC -->
+  <nav class="nav-bar" aria-label="Điều hướng">
+
+      <button class="nav-link" data-tab="home">
+          <i data-lucide="house"></i>
+          <span>Trang chủ</span>
+      </button>
+
+      <button class="nav-link active" data-tab="check">
+          <i data-lucide="activity"></i>
+          <span>Kiểm tra máy CNC</span>
+      </button>
+
+      <button class="nav-link" data-tab="schedule">
+          <i data-lucide="calendar-days"></i>
+          <span>Lịch bảo trì</span>
+      </button>
+
+      <button class="nav-link" data-tab="devices">
+          <i data-lucide="monitor"></i>
+          <span>Thiết bị</span>
+      </button>
+
+      <button class="nav-link" data-tab="reports">
+          <i data-lucide="chart-no-axes-column-increasing"></i>
+          <span>Báo cáo</span>
+      </button>
+
+  </nav>
+
+  <main class="container">
+
+    <div class="demo-notice">
+      <span id="connectionStatus">Đang kết nối Backend...</span>
+    </div>
+
+    <!-- =================================== -->
+    <!-- TAB 1: TRANG CHỦ                   -->
+    <!-- =================================== -->
+
+    <section id="tab-home" class="page-view" hidden>
+
+      <div class="hero">
+        <div>
+          <h1>Chào mừng đến với CNC MachineCare</h1>
+          <p>
+            Tổng quan máy CNC đã đăng ký, kết quả kiểm tra
+            và những vấn đề cần chú ý.
+          </p>
+          <span class="hero-footnote">
+            Thống kê dựa trên dữ liệu lưu trong SQLite,
+            không phải giám sát cảm biến thời gian thực.
+          </span>
+        </div>
+
+        <div class="hero-art" aria-hidden="true">
+          ▥
+          <span>MachineCare</span>
+        </div>
+      </div>
+
+      <div id="homeKpis" class="kpi-grid"></div>
+
+      <div class="home-middle">
+
+        <article class="card">
+          <div class="card-title">
+            <h2>◉ Tổng quan mức độ rủi ro theo máy</h2>
+          </div>
+
+          <div id="homeDonut" class="donut-layout"></div>
+        </article>
+
+        <article class="card">
+          <div class="card-title">
+            <h2>⌁ Điểm mô hình của các lượt kiểm tra gần đây</h2>
+          </div>
+
+          <div id="homeTrend" class="chart-area"></div>
+        </article>
+
+        <article class="card">
+          <div class="card-title">
+            <h2>⚡ Thao tác nhanh</h2>
+          </div>
+
+          <div class="quick-actions">
+
+            <button data-go="check">
+              ▶
+              <span>
+                <b>Kiểm tra máy mới</b>
+                <small>Nhập thông số hoặc tải file</small>
+              </span>
+              ›
+            </button>
+
+            <button data-go="reports">
+              ▥
+              <span>
+                <b>Xem báo cáo</b>
+                <small>Phân tích kết quả đã lưu</small>
+              </span>
+              ›
+            </button>
+
+            <button data-go="schedule">
+              ▦
+              <span>
+                <b>Lên lịch bảo trì</b>
+                <small>Tạo công việc kiểm tra</small>
+              </span>
+              ›
+            </button>
+
+          </div>
+        </article>
+      </div>
+
+      <div class="two-columns">
+
+        <article class="card">
+          <div class="card-title">
+            <h2>☷ Kiểm tra gần đây</h2>
+            <button class="text-link" data-go="reports">
+              Xem tất cả ›
+            </button>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Thời gian</th>
+                  <th>ID máy</th>
+                  <th>Điểm mô hình</th>
+                  <th>Mức rủi ro</th>
+                  <th>Nguồn</th>
+                </tr>
+              </thead>
+
+              <tbody id="homeRecent"></tbody>
+            </table>
+          </div>
+        </article>
+
+        <article class="card">
+          <div class="card-title">
+            <h2>♧ Máy cần chú ý</h2>
+            <button class="text-link" data-go="devices">
+              Xem thiết bị ›
+            </button>
+          </div>
+
+          <div id="homeAlerts" class="alert-list"></div>
+        </article>
+
+      </div>
+    </section>
+
+    <!-- =================================== -->
+    <!-- TAB 2: KIỂM TRA MÁY CNC            -->
+    <!-- =================================== -->
+
+    <section id="tab-check" class="page-view">
+
+      <div class="page-heading">
+
+        <div class="heading-icon">▥</div>
+
+        <div>
+          <h1>Kiểm tra máy CNC</h1>
+          <p>
+            Nhập thông số vận hành để dự đoán nguy cơ hư hỏng,
+            đánh giá rủi ro và nhận khuyến nghị kiểm tra.
+          </p>
+        </div>
+
+      </div>
+
+      <!-- CHỌN CHẾ ĐỘ -->
+      <div class="mode-tabs"
+           role="tablist"
+           aria-label="Cách nhập dữ liệu">
+
+        <button
+          id="modeManual"
+          class="mode-button selected"
+          aria-selected="true">
+          ✎ &nbsp; Nhập thủ công (1 máy)
+        </button>
+
+        <button
+          id="modeBatch"
+          class="mode-button"
+          aria-selected="false">
+          ⇧ &nbsp; Tải file Excel / CSV (nhiều máy)
+        </button>
+
+      </div>
+
+      <!-- GIAO DIỆN 2A: NHẬP THỦ CÔNG -->
+
+      <section id="manualPane" class="manual-grid">
+
+        <article class="card manual-input">
+
+          <h2 class="blue-title">
+            ☷ &nbsp; Thông số đầu vào
+          </h2>
+
+          <form id="manualForm" class="input-form">
+
+            <label>
+              ID của máy <span>*</span>
+              <input
+                name="machineId"
+                placeholder="CNC-001"
+                list="machineCodes"
+                maxlength="60"
+                required>
+              <datalist id="machineCodes"></datalist>
+            </label>
+
+            <label>
+              Loại sản phẩm (Type) <span>*</span>
+              <select name="Type">
+                <option value="L">L (Thấp)</option>
+                <option value="M" selected>M (Trung bình)</option>
+                <option value="H">H (Cao)</option>
+              </select>
+            </label>
+
+            <label>
+              Nhiệt độ không khí (K) <span>*</span>
+              <input
+                name="air_temperature"
+                type="number"
+                min="0.000001"
+                step="any"
+                value="300"
+                required>
+            </label>
+
+            <label>
+              Nhiệt độ quá trình (K) <span>*</span>
+              <input
+                name="process_temperature"
+                type="number"
+                min="0.000001"
+                step="any"
+                value="310"
+                required>
+            </label>
+
+            <label>
+              Tốc độ quay (rpm) <span>*</span>
+              <input
+                name="rotational_speed"
+                type="number"
+                min="0"
+                step="any"
+                value="1500"
+                required>
+            </label>
+
+            <label>
+              Mô-men xoắn (Nm) <span>*</span>
+              <input
+                name="torque"
+                type="number"
+                min="0"
+                step="any"
+                value="40"
+                required>
+            </label>
+
+            <label>
+              Thời gian mòn dao (phút) <span>*</span>
+              <input
+                name="tool_wear"
+                type="number"
+                min="0"
+                step="any"
+                value="120"
+                required>
+            </label>
+
+            <button
+              id="manualSubmit"
+              type="submit"
+              class="btn primary full">
+              ▶ &nbsp; Kiểm tra máy
+            </button>
+
+          </form>
+
+          <div class="tip-box">
+            <b>ⓘ &nbsp; Hướng dẫn nhanh</b>
+
+            <p>
+              • Type là loại sản phẩm L/M/H,
+              không phải loại máy CNC.
+            </p>
+
+            <p>
+              • Nhiệt độ nhập bằng Kelvin (K);
+              mòn dao nhập bằng phút.
+            </p>
+
+            <p>
+              • P5–P95 chỉ là khoảng tham chiếu thống kê,
+              không phải giới hạn an toàn.
+            </p>
+          </div>
+
+        </article>
+
+        <article class="card manual-output">
+
+          <div class="card-title">
+            <h2>▥ Kết quả kiểm tra</h2>
+            <small id="manualTimestamp">Chưa chạy kiểm tra</small>
+          </div>
+
+          <div id="manualResult">
+            <div class="empty-state">
+              Nhấn <b>Kiểm tra máy</b> để lấy kết quả thực từ Random Forest.
+            </div>
+          </div>
+
+        </article>
+
+      </section>
+
+      <!-- GIAO DIỆN 2B: TẢI EXCEL / CSV -->
+
+      <section id="batchPane" hidden>
+
+        <article class="card upload-card">
+
+          <div class="card-title">
+            <h2>▦ Tải dữ liệu kiểm tra</h2>
+          </div>
+
+          <div
+            id="dropZone"
+            class="drop-zone"
+            role="button"
+            tabindex="0">
+
+            <div class="upload-illustration">
+              ▤
+              <span>X</span>
+            </div>
+
+            <h3>
+              Kéo thả file vào đây hoặc nhấn để chọn file
+            </h3>
+
+            <p>
+              Hỗ trợ: .xlsx, .xls, .csv
+              &nbsp; | &nbsp;
+              Mỗi dòng là một máy
+            </p>
+
+            <button
+              type="button"
+              id="pickFile"
+              class="btn primary">
+              ⇧ &nbsp; Chọn file
+            </button>
+
+            <input
+              type="file"
+              id="batchFile"
+              accept=".csv,.xlsx,.xls"
+              hidden>
+
+          </div>
+
+          <div class="upload-meta">
+
+            <button
+              class="text-link"
+              id="downloadTemplate">
+              ⇩ Tải file mẫu (template.csv)
+            </button>
+
+            <small>
+              ⓘ Cấu trúc: Machine_ID, Type,
+              Air temperature [K],
+              Process temperature [K],
+              Rotational speed [rpm],
+              Torque [Nm],
+              Tool wear [min]
+            </small>
+
+          </div>
+
+          <div
+            id="fileMessage"
+            class="file-message"
+            hidden>
+          </div>
+
+          <div class="batch-run">
+
+            <button
+              id="batchSubmit"
+              class="btn primary"
+              disabled>
+              ▶ Kiểm tra các máy trong file
+            </button>
+
+            <small id="batchProgress"></small>
+
+          </div>
+
+        </article>
+
+        <article class="card">
+
+          <div class="card-title responsive-title">
+
+            <h2>
+              ▥ Kết quả kiểm tra
+              (<span id="batchCount">0</span> máy)
+            </h2>
+
+            <div class="action-row">
+
+              <button
+                id="exportBatch"
+                class="btn outline"
+                disabled>
+                ⇩ Xuất Excel/CSV
+              </button>
+
+              <button
+                id="clearBatch"
+                class="btn danger-outline">
+                ♲ Xóa kết quả
+              </button>
+
+            </div>
+
+          </div>
+
+          <div class="table-wrap">
+
+            <table class="batch-table">
+
+              <thead>
+                <tr>
+                  <th>ID máy</th>
+                  <th>Loại sản phẩm</th>
+                  <th>Điểm dự đoán</th>
+                  <th>Mức rủi ro</th>
+                  <th>Dự đoán</th>
+                  <th>Chi tiết</th>
+                </tr>
+              </thead>
+
+              <tbody id="batchRows">
+                <tr>
+                  <td colspan="6" class="empty-cell">
+                    Chưa có kết quả. Hãy chọn file và chạy kiểm tra.
+                  </td>
+                </tr>
+              </tbody>
+
+            </table>
+
+          </div>
+
+        </article>
+
+      </section>
+
+    </section>
+
+    <!-- =================================== -->
+    <!-- TAB 3: LỊCH BẢO TRÌ                -->
+    <!-- =================================== -->
+
+    <section id="tab-schedule" class="page-view" hidden>
+
+      <div class="page-heading space-between">
+
+        <div class="heading-group">
+
+          <div class="heading-icon">▦</div>
+
+          <div>
+            <h1>Lịch bảo trì</h1>
+            <p>
+              Lập kế hoạch, theo dõi và quản lý
+              công việc kiểm tra, bảo trì máy CNC.
+            </p>
+          </div>
+
+        </div>
+
+        <button
+          class="btn primary"
+          id="addTask">
+          ＋ Tạo lịch bảo trì
+        </button>
+
+      </div>
+
+      <div class="schedule-grid">
+
+        <!-- CỘT LỊCH -->
+        <div class="stack">
+
+          <article class="card">
+
+            <div class="card-title">
+
+              <h2>Lịch bảo trì</h2>
+
+              <div class="action-row">
+                <button id="prevMonth" class="mini-btn">‹</button>
+                <b id="calendarMonth"></b>
+                <button id="nextMonth" class="mini-btn">›</button>
+              </div>
+
+            </div>
+
+            <div id="calendar" class="calendar"></div>
+
+            <div class="legend">
+              <span>🔴 Ưu tiên cao</span>
+              <span>🟠 Trung bình</span>
+              <span>🟢 Thấp</span>
+            </div>
+
+          </article>
+
+          <article class="card">
+
+            <div class="card-title">
+              <h2>▥ Tổng quan công việc</h2>
+            </div>
+
+            <div id="taskKpis" class="mini-kpis"></div>
+
+          </article>
+
+        </div>
+
+        <!-- CỘT CÔNG VIỆC -->
+        <div class="stack">
+
+          <article class="card">
+
+            <div class="card-title">
+              <h2>◷ Công việc sắp tới</h2>
+            </div>
+
+            <div id="upcomingTasks"></div>
+
+          </article>
+
+          <article class="card">
+
+            <div class="card-title">
+              <h2>☷ Danh sách công việc bảo trì</h2>
+            </div>
+
+            <div class="filters">
+
+              <select id="taskStatusFilter">
+                <option value="all">Tất cả trạng thái</option>
+                <option value="pending">Chưa thực hiện</option>
+                <option value="doing">Đang thực hiện</option>
+                <option value="done">Đã hoàn thành</option>
+                <option value="cancelled">Đã hủy</option>
+              </select>
+
+              <select id="taskPriorityFilter">
+                <option value="all">Tất cả ưu tiên</option>
+                <option value="high">Cao</option>
+                <option value="medium">Trung bình</option>
+                <option value="low">Thấp</option>
+              </select>
+
+            </div>
+
+            <div class="table-wrap">
+
+              <table>
+                <thead>
+                  <tr>
+                    <th>ID máy</th>
+                    <th>Nội dung công việc</th>
+                    <th>Ngày</th>
+                    <th>Người phụ trách</th>
+                    <th>Ưu tiên</th>
+                    <th>Trạng thái</th>
+                    <th>Hành động</th>
+                  </tr>
+                </thead>
+
+                <tbody id="taskTable"></tbody>
+
+              </table>
+
+            </div>
+
+          </article>
+
+        </div>
+
+      </div>
+
+    </section>
+
+    <!-- =================================== -->
+    <!-- TAB 4: THIẾT BỊ                    -->
+    <!-- =================================== -->
+
+    <section id="tab-devices" class="page-view" hidden>
+
+      <div class="page-heading space-between">
+
+        <div class="heading-group">
+
+          <div class="heading-icon">▥</div>
+
+          <div>
+            <h1>Quản lý thiết bị</h1>
+            <p>
+              Danh sách và thông tin các máy CNC trong hệ thống.
+            </p>
+          </div>
+
+        </div>
+
+        <button id="addDevice" class="btn primary">
+          ＋ Thêm thiết bị
+        </button>
+
+      </div>
+
+      <div id="deviceKpis" class="kpi-grid"></div>
+
+      <div class="devices-grid">
+
+        <!-- DANH SÁCH -->
+        <div class="stack">
+
+          <div class="card">
+
+            <div class="filters">
+
+              <input
+                id="deviceSearch"
+                type="search"
+                placeholder="⌕ Tìm theo ID máy, tên thiết bị...">
+
+              <select id="deviceRiskFilter">
+                <option value="all">Tất cả rủi ro</option>
+                <option value="Danger">Nguy cơ cao</option>
+                <option value="Warning">Cảnh báo</option>
+                <option value="Normal">Bình thường</option>
+              </select>
+
+              <select id="deviceStatusFilter">
+                <option value="all">Tất cả trạng thái</option>
+                <option value="active">Đang hoạt động</option>
+                <option value="paused">Tạm dừng</option>
+                
+              </select>
+
+            </div>
+
+          </div>
+
+          <article class="card">
+
+            <div class="card-title">
+              <h2>
+                ☷ Danh sách thiết bị
+                (<span id="deviceCount">0</span>)
+              </h2>
+            </div>
+
+            <div class="table-wrap">
+
+              <table>
+
+                <thead>
+                    <tr>
+                        <th>ID máy</th>
+                        <th>Tên thiết bị</th>
+                        <th>Trạng thái</th>
+                        <th>Rủi ro</th>
+                        <th>Kiểm tra gần nhất</th>
+                        <th>Hành động</th>
+                    </tr>
+                </thead>
+
+                <tbody id="deviceRows"></tbody>
+
+              </table>
+
+            </div>
+
+          </article>
+
+        </div>
+
+        <!-- THÔNG TIN CHI TIẾT -->
+        <aside class="card device-details">
+
+          <div class="card-title">
+            <h2>▥ Thông tin thiết bị</h2>
+          </div>
+
+          <div id="deviceDetail">
+            <div class="empty-state">
+              Chọn một máy để xem thông tin.
+            </div>
+          </div>
+
+        </aside>
+
+      </div>
+
+    </section>
+
+    <!-- =================================== -->
+    <!-- TAB 5: BÁO CÁO                    -->
+    <!-- =================================== -->
+
+    <section id="tab-reports" class="page-view" hidden>
+
+      <div class="page-heading">
+
+        <div class="heading-icon">▥</div>
+
+        <div>
+          <h1>Báo cáo &amp; Phân tích</h1>
+          <p>
+            Tổng hợp kết quả kiểm tra và phân bố
+            mức rủi ro từ dữ liệu đã lưu.
+          </p>
+        </div>
+
+      </div>
+
+      <div class="card report-filters">
+
+          <!-- BỘ LỌC THỜI GIAN -->
+
+          <label>
+              ▦ Thời gian
+
+              <select id="reportPeriod">
+
+                  <option value="7">
+                      7 ngày gần nhất
+                  </option>
+
+                  <option value="30" selected>
+                      30 ngày gần nhất
+                  </option>
+
+                  <option value="90">
+                      90 ngày gần nhất
+                  </option>
+
+                  <option value="all">
+                      Tất cả
+                  </option>
+
+              </select>
+          </label>
+
+
+          <!-- BỘ LỌC THIẾT BỊ -->
+
+          <label>
+              ▥ Thiết bị
+
+              <select id="reportDevice">
+
+                  <option value="all">
+                      Tất cả thiết bị
+                  </option>
+
+              </select>
+          </label>
+
+
+          <!-- BỘ LỌC MỨC RỦI RO -->
+
+          <label>
+              ⚠ Mức rủi ro
+
+              <select id="reportRiskFilter">
+
+                  <option value="all">
+                      Tất cả
+                  </option>
+
+                  <option value="Normal">
+                      Bình thường
+                  </option>
+
+                  <option value="Warning">
+                      Cảnh báo
+                  </option>
+
+                  <option value="Danger">
+                      Nguy cơ cao
+                  </option>
+
+              </select>
+          </label>
+
+
+          <!-- NÚT XUẤT BÁO CÁO -->
+
+          <button id="reportExport" class="btn primary">
+
+              ⇩ Xuất báo cáo CSV/Excel
+
+          </button>
+
+      </div>
+
+      <div id="reportKpis" class="kpi-grid"></div>
+
+      <div class="report-graphs">
+
+        <article class="card">
+
+          <div class="card-title">
+            <h2>⌁ Điểm mô hình theo thời gian</h2>
+          </div>
+
+          <div id="reportTrend" class="chart-area"></div>
+
+        </article>
+
+        <article class="card">
+
+          <div class="card-title">
+            <h2>◉ Phân bố mức rủi ro theo lượt kiểm tra</h2>
+          </div>
+
+          <div id="reportDonut" class="donut-layout"></div>
+
+        </article>
+
+      </div>
+
+      <article class="card">
+
+        <div class="card-title">
+
+          <h2>▤ Danh sách kết quả kiểm tra</h2>
+
+          <small>
+            Nhấn “Chi tiết” để xem P5–P95, SHAP và khuyến nghị
+            khi có dữ liệu API.
+          </small>
+
+        </div>
+
+        <div class="table-wrap">
+
+          <table>
+
+            <thead>
+              <tr>
+                <th>Thời gian</th>
+                <th>ID máy</th>
+                <th>Điểm dự đoán</th>
+                <th>Mức rủi ro</th>
+                <th>Dự đoán</th>
+                <th>Nguồn</th>
+                <th>Chi tiết</th>
+              </tr>
+            </thead>
+
+            <tbody id="reportRows"></tbody>
+
+          </table>
+
+        </div>
+
+      </article>
+
+    </section>
+
+  </main>
+
+  <!-- MODAL DÙNG CHUNG -->
+  <div id="modalBackdrop" class="modal-backdrop" hidden>
+
+    <section
+      class="modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="modalTitle">
+
+      <div class="modal-title">
+        <h2 id="modalTitle">Chi tiết</h2>
+        <button id="closeModal" title="Đóng">✕</button>
+      </div>
+
+      <div id="modalBody" class="modal-body"></div>
+
+    </section>
+
+  </div>
+
+  <!-- THÔNG BÁO -->
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    if (window.lucide) lucide.createIcons();
+  </script>
+
+</body>
+</html>

@@ -1,0 +1,23 @@
+
+# ==================================================
+# CNC MachineCare
+# Tested environment: Python 3.14.0
+# ==================================================
+
+# Backend and API
+fastapi==0.165.0
+uvicorn==0.54.0
+python-multipart==0.0.34
+pydantic==2.14.4
+
+# Data processing and scientific computing
+numpy==2.5.5
+pandas==3.1.1
+scipy==1.18.1
+
+# Machine Learning
+scikit-learn==1.9.1
+joblib==1.6.0
+
+# Explainable Artificial Intelligence
+shap==0.54.1

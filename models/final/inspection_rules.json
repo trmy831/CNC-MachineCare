@@ -1,0 +1,42 @@
+{
+    "description": "Quy tắc hỗ trợ kiểm tra thông số vận hành máy phay CNC dựa trên khoảng tham chiếu thống kê và mức cảnh báo rủi ro.",
+    "data_source": "Simulated CNC machine dataset",
+    "reference_method": "Train P5-P95",
+    "parameter_rules": {
+        "Air temperature [K]": {
+            "Dưới P5": "Kiểm tra điều kiện nhiệt độ môi trường và hệ thống giám sát nhiệt độ.",
+            "Trên P95": "Kiểm tra nhiệt độ môi trường làm việc, khả năng thông gió và điều kiện làm mát."
+        },
+        "Process temperature [K]": {
+            "Dưới P5": "Kiểm tra cảm biến nhiệt độ quá trình và điều kiện vận hành hiện tại.",
+            "Trên P95": "Ưu tiên kiểm tra nhiệt độ quá trình gia công, hệ thống làm mát và điều kiện cắt."
+        },
+        "Rotational speed [rpm]": {
+            "Dưới P5": "Kiểm tra tốc độ trục chính, chế độ gia công và giá trị tốc độ đã cài đặt.",
+            "Trên P95": "Kiểm tra tốc độ trục chính, giới hạn vận hành và sự phù hợp với chế độ cắt."
+        },
+        "Torque [Nm]": {
+            "Dưới P5": "Kiểm tra tải vận hành, điều kiện gia công và tín hiệu đo mô-men xoắn.",
+            "Trên P95": "Ưu tiên kiểm tra tải cắt, điều kiện gia công và khả năng quá tải trục chính."
+        },
+        "Tool wear [min]": {
+            "Dưới P5": "Kiểm tra dữ liệu thời gian sử dụng dụng cụ và việc ghi nhận sau khi thay dao.",
+            "Trên P95": "Ưu tiên kiểm tra tình trạng dụng cụ cắt và xem xét lịch kiểm tra hoặc thay dao."
+        },
+        "temp_diff": {
+            "Dưới P5": "Kiểm tra chênh lệch nhiệt độ giữa quá trình gia công và môi trường, cùng tín hiệu cảm biến.",
+            "Trên P95": "Kiểm tra mức tăng nhiệt trong quá trình gia công và hiệu quả của điều kiện làm mát."
+        },
+        "power": {
+            "Dưới P5": "Kiểm tra công suất cơ học tính toán, tốc độ quay và mô-men xoắn đầu vào.",
+            "Trên P95": "Ưu tiên kiểm tra tải vận hành và công suất cơ học tính toán từ tốc độ quay và mô-men xoắn."
+        }
+    },
+    "risk_level_actions": {
+        "Normal": "Tiếp tục theo dõi thông số vận hành. Duy trì lịch kiểm tra định kỳ. Mức Normal không bảo đảm máy không xảy ra hỏng.",
+        "Warning": "Tăng cường theo dõi thông số vận hành. Ưu tiên kiểm tra các thông số nằm ngoài khoảng tham chiếu và đánh giá điều kiện gia công.",
+        "Danger": "Ưu tiên kiểm tra máy theo quy trình an toàn và bảo trì của đơn vị vận hành. Xem xét các thông số bất thường trước khi quyết định biện pháp xử lý phù hợp."
+    },
+    "recommendation_type": "Preliminary inspection guidance",
+    "limitations": "Các gợi ý chỉ nhằm hỗ trợ kiểm tra sơ bộ, không xác định nguyên nhân hư hỏng chắc chắn. P5-P95 là khoảng tham chiếu thống kê từ tập Train, không phải giới hạn an toàn kỹ thuật của nhà sản xuất. Hệ thống chưa được kiểm chứng trên máy phay CNC công nghiệp thực tế."
+}

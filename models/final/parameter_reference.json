@@ -1,0 +1,57 @@
+{
+  "description": "Statistical P5-P95 reference for new model",
+  "source": "X_train",
+  "method": "P5-P95",
+  "sample_count": 8000,
+  "parameters": {
+    "Air temperature [K]": {
+      "min": 295.3,
+      "p5": 297.1,
+      "median": 300.1,
+      "p95": 303.5,
+      "max": 304.5
+    },
+    "Process temperature [K]": {
+      "min": 305.7,
+      "p5": 307.8,
+      "median": 310.1,
+      "p95": 312.5,
+      "max": 313.8
+    },
+    "Rotational speed [rpm]": {
+      "min": 1168.0,
+      "p5": 1332.0,
+      "median": 1503.0,
+      "p95": 1869.0,
+      "max": 2886.0
+    },
+    "Torque [Nm]": {
+      "min": 3.8,
+      "p5": 23.5,
+      "median": 40.1,
+      "p95": 56.3,
+      "max": 76.6
+    },
+    "Tool wear [min]": {
+      "min": 0.0,
+      "p5": 10.0,
+      "median": 107.0,
+      "p95": 206.0,
+      "max": 253.0
+    },
+    "temp_diff": {
+      "min": 7.599999999999966,
+      "p5": 8.399999999999977,
+      "median": 9.800000000000011,
+      "p95": 11.400000000000034,
+      "max": 12.100000000000023
+    },
+    "power": {
+      "min": 1148.4406104462846,
+      "p5": 4529.0472039175165,
+      "median": 6272.294452647142,
+      "p95": 8044.595673835941,
+      "max": 10469.923004765635
+    }
+  }
+}

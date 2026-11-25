@@ -1,0 +1,27 @@
+{
+  "description": "Cấu hình phân loại ba mức rủi ro máy CNC",
+  "model": "Random Forest",
+  "binary_threshold": 0.42,
+  "risk_thresholds": {
+    "t1": 0.2,
+    "t2": 0.7
+  },
+  "risk_levels": {
+    "Normal": {
+      "label": "Bình thường",
+      "condition": "probability < t1"
+    },
+    "Warning": {
+      "label": "Cảnh báo",
+      "condition": "t1 <= probability < t2"
+    },
+    "Danger": {
+      "label": "Nguy hiểm",
+      "condition": "probability >= t2"
+    }
+  },
+  "assessment_method": "Probability-based risk stratification",
+  "threshold_source": "Inner validation F2 for new model",
+  "threshold_status": "retrained_not_calibrated",
+  "notes": "Normal/Warning/Danger thresholds are carried over from the original configuration. These risk bands have not been revalidated for the new model. Model scores are not calibrated real-world failure probabilities."
+}

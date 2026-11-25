@@ -1,0 +1,42 @@
+
+# Python virtual environments
+.venv/
+.venv_old/
+venv/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# IDE configuration
+.vscode/
+.idea/
+
+# Backup files
+backups/
+models/backup_*/
+models/py314_candidate/
+
+# SQLite databases
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Logs and temporary files
+*.log
+*.tmp
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# Research dataset and demo data
+data/*.csv
+data/demo/*.csv
