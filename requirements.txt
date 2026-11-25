@@ -21,3 +21,6 @@ joblib==1.6.0
 
 # Explainable Artificial Intelligence
 shap==0.54.1
+
+# PostgreSQL database
+psycopg[binary]==3.3.9

@@ -12,9 +12,33 @@ from backend.database.init_db import create_tables
 
 from fastapi import FastAPI, Query, Path as ApiPath
 from pydantic import BaseModel, Field, ConfigDict
-from backend.database.connection import get_connection
+from backend.database.connection import get_connection, get_database_type
 from models.src.prediction_engine import CNCPredictionEngine
 from backend.auth import install_auth
+
+
+
+
+def sql(query):
+    """Translate the fixed SQL templates for the selected database."""
+    if get_database_type() == "postgresql":
+        query = query.replace("?", "%s")
+        query = query.replace(" LIKE ", " ILIKE ")
+        query = query.replace("date(created_at)", "substring(created_at from 1 for 10)")
+        query = query.replace("CURRENT_TIMESTAMP", "to_char(CURRENT_TIMESTAMP AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')")
+        if query.lstrip().upper().startswith("INSERT INTO"):
+            query = query.rstrip() + " RETURNING id"
+    return query
+
+
+def inserted_id(cursor):
+    if get_database_type() == "postgresql":
+        return cursor.fetchone()["id"]
+    return cursor.lastrowid
+
+
+def scalar(row):
+    return next(iter(row.values())) if isinstance(row, dict) else row[0]
 
 
 # 2. Xac dinh thu muc goc cua du an
@@ -181,11 +205,11 @@ def predict_machine(data: MachineInput):
 
         try:
             machine = conn.execute(
-                """
+                sql("""
                 SELECT id
                 FROM machines
                 WHERE id = ?
-                """,
+                """),
                 (data.machine_id,)
             ).fetchone()
 
@@ -313,7 +337,7 @@ def predict_machine(data: MachineInput):
         # Tranh truong hop may bi xoa giua hai lan ket noi
         if data.machine_id is not None:
             machine = cursor.execute(
-                "SELECT id FROM machines WHERE id = ?",
+                sql("SELECT id FROM machines WHERE id = ?"),
                 (data.machine_id,)
             ).fetchone()
 
@@ -328,7 +352,7 @@ def predict_machine(data: MachineInput):
 
         # 3A.3.11. Luu ket qua vao bang inspections
         cursor.execute(
-            """
+            sql("""
             INSERT INTO inspections (
                 machine_id,
                 type,
@@ -353,7 +377,7 @@ def predict_machine(data: MachineInput):
                 ?, ?, ?, ?, ?, ?, ?, ?, ?,
                 ?, ?, ?, ?, ?, ?, ?, ?, ?
             )
-            """,
+            """),
             (
                 data.machine_id,
                 data.Type,
@@ -391,7 +415,7 @@ def predict_machine(data: MachineInput):
         )
 
         # 3A.3.12. Lay ID cua ban ghi vua tao
-        inspection_id = cursor.lastrowid
+        inspection_id = inserted_id(cursor)
 
         # 3A.3.13. Luu thay doi
         conn.commit()
@@ -434,11 +458,11 @@ def create_machine(data: MachineCreate):
 
         # 2. Kiem tra ma may da ton tai chua
         existing_machine = cursor.execute(
-            """
+            sql("""
             SELECT id
             FROM machines
             WHERE machine_code = ?
-            """,
+            """),
             (data.machine_code.strip(),)
         ).fetchone()
 
@@ -451,21 +475,19 @@ def create_machine(data: MachineCreate):
 
         # 4. Them may moi vao Database
         cursor.execute(
-            """
+            sql("""
             INSERT INTO machines (machine_code, machine_name, is_active)
             VALUES (?, ?, ?)
-            """,
+            """),
             (
                 data.machine_code.strip(),
                 data.machine_name.strip(), int(data.is_active)
             )
         )
 
-        # 5. Luu thay doi
+        # 5. Lay ID truoc khi commit
+        machine_id = inserted_id(cursor)
         conn.commit()
-
-        # 6. Lay ID cua may vua them
-        machine_id = cursor.lastrowid
 
         # 7. Tra ket qua
         return {
@@ -537,18 +559,18 @@ def get_machines(
             where_clause = "WHERE " + " AND ".join(conditions)
 
         # 4. Dem tong so may thoa man dieu kien loc
-        total = cursor.execute(
-            f"""
+        total = scalar(cursor.execute(
+            sql(f"""
             SELECT COUNT(*)
             FROM machines
             {where_clause}
-            """,
+            """),
             params
-        ).fetchone()[0]
+        ).fetchone())
 
         # 5. Lay danh sach may theo phan trang
         rows = cursor.execute(
-            f"""
+            sql(f"""
             SELECT
                 id,
                 machine_code,
@@ -558,7 +580,7 @@ def get_machines(
             {where_clause}
             ORDER BY id DESC
             LIMIT ? OFFSET ?
-            """,
+            """),
             params + [limit, skip]
         ).fetchall()
 
@@ -626,7 +648,7 @@ def get_machine_detail(machine_id: int):
         # 4.3. Tim may CNC trong bang machines theo ID
         # Dau ? la tham so, gia tri duoc lay tu machine_id
         cursor.execute(
-            """
+            sql("""
             SELECT
                 id,
                 machine_code,
@@ -634,7 +656,7 @@ def get_machine_detail(machine_id: int):
                 is_active
             FROM machines
             WHERE id = ?
-            """,
+            """),
             (machine_id,)
         )
 
@@ -772,11 +794,11 @@ def update_machine(
         # Khi do tra ve HTTP 404 - Not Found.
 
         machine = cursor.execute(
-            """
+            sql("""
             SELECT id
             FROM machines
             WHERE id = ?
-            """,
+            """),
             (machine_id,)
         ).fetchone()
 
@@ -839,11 +861,11 @@ def update_machine(
         # han che loi va nguy co SQL Injection.
 
         cursor.execute(
-            f"""
+            sql(f"""
             UPDATE machines
             SET {set_clause}
             WHERE id = ?
-            """,
+            """),
             values + [machine_id]
         )
 
@@ -861,7 +883,7 @@ def update_machine(
         # sau khi cap nhat, khong phai du lieu cu.
 
         updated_machine = cursor.execute(
-            """
+            sql("""
             SELECT
                 id,
                 machine_code,
@@ -869,7 +891,7 @@ def update_machine(
                 is_active
             FROM machines
             WHERE id = ?
-            """,
+            """),
             (machine_id,)
         ).fetchone()
 
@@ -964,11 +986,11 @@ def delete_machine(machine_id: int):
 
         # 6.4. KIEM TRA MAY CNC CO TON TAI HAY KHONG
         machine = cursor.execute(
-            """
+            sql("""
             SELECT id, machine_code, machine_name
             FROM machines
             WHERE id = ?
-            """,
+            """),
             (machine_id,)
         ).fetchone()
 
@@ -981,14 +1003,14 @@ def delete_machine(machine_id: int):
         # 6.5. KIEM TRA LICH SU KIEM TRA
         # Neu may da co ban ghi trong inspections,
         # khong cho phep xoa de bao ve lich su.
-        inspection_count = cursor.execute(
-            """
+        inspection_count = scalar(cursor.execute(
+            sql("""
             SELECT COUNT(*)
             FROM inspections
             WHERE machine_id = ?
-            """,
+            """),
             (machine_id,)
-        ).fetchone()[0]
+        ).fetchone())
 
         if inspection_count > 0:
             raise HTTPException(
@@ -1002,14 +1024,14 @@ def delete_machine(machine_id: int):
         # 6.6. KIEM TRA LICH SU BAO TRI
         # Neu may da co ban ghi trong maintenance,
         # khong cho phep xoa de bao ve lich su.
-        maintenance_count = cursor.execute(
-            """
+        maintenance_count = scalar(cursor.execute(
+            sql("""
             SELECT COUNT(*)
             FROM maintenance
             WHERE machine_id = ?
-            """,
+            """),
             (machine_id,)
-        ).fetchone()[0]
+        ).fetchone())
 
         if maintenance_count > 0:
             raise HTTPException(
@@ -1023,10 +1045,10 @@ def delete_machine(machine_id: int):
         # 6.7. THUC HIEN XOA MAY CNC
         # Chi xoa khi khong co lich su lien quan.
         cursor.execute(
-            """
+            sql("""
             DELETE FROM machines
             WHERE id = ?
-            """,
+            """),
             (machine_id,)
         )
 
@@ -1111,11 +1133,11 @@ def get_inspections(
     try:
         # 3.1.4. Dem tong so ban ghi phu hop
         total_row = conn.execute(
-            f"""
+            sql(f"""
             SELECT COUNT(*) AS total
             FROM inspections AS i
             {where_clause}
-            """,
+            """),
             params
         ).fetchone()
 
@@ -1123,7 +1145,7 @@ def get_inspections(
 
         # 3.1.5. Lay danh sach lich su
         rows = conn.execute(
-            f"""
+            sql(f"""
             SELECT
                 i.id,
                 i.machine_id,
@@ -1147,7 +1169,7 @@ def get_inspections(
             {where_clause}
             ORDER BY i.created_at DESC, i.id DESC
             LIMIT ? OFFSET ?
-            """,
+            """),
             params + [limit, offset]
         ).fetchall()
 
@@ -1238,7 +1260,7 @@ def export_inspections(
         # Neu machine_id la NULL, ban ghi van duoc xuat.
         # ORDER BY sap xep lich su moi nhat len truoc.
         rows = conn.execute(
-            f"""
+            sql(f"""
             SELECT
                 i.id,
                 i.machine_id,
@@ -1263,7 +1285,7 @@ def export_inspections(
                 ON i.machine_id = m.id
             {where_clause}
             ORDER BY i.created_at DESC, i.id DESC
-            """,
+            """),
             params
         ).fetchall()
 
@@ -1372,7 +1394,7 @@ def get_inspection_detail(inspection_id: int):
     try:
         # 3.2.3. Tim ban ghi lich su theo ID
         row = conn.execute(
-            """
+            sql("""
             SELECT
                 i.*,
                 m.machine_code,
@@ -1381,7 +1403,7 @@ def get_inspection_detail(inspection_id: int):
             LEFT JOIN machines AS m
                 ON i.machine_id = m.id
             WHERE i.id = ?
-            """,
+            """),
             (inspection_id,)
         ).fetchone()
 
@@ -1462,11 +1484,11 @@ def delete_inspection(inspection_id: int):
 
         # 3.3.3. Kiem tra lich su co ton tai
         inspection = cursor.execute(
-            """
+            sql("""
             SELECT id, machine_id, risk_level
             FROM inspections
             WHERE id = ?
-            """,
+            """),
             (inspection_id,)
         ).fetchone()
 
@@ -1480,14 +1502,14 @@ def delete_inspection(inspection_id: int):
             )
 
         # 3.3.4. Kiem tra cong viec bao tri lien quan
-        maintenance_count = cursor.execute(
-            """
+        maintenance_count = scalar(cursor.execute(
+            sql("""
             SELECT COUNT(*)
             FROM maintenance
             WHERE inspection_id = ?
-            """,
+            """),
             (inspection_id,)
-        ).fetchone()[0]
+        ).fetchone())
 
         if maintenance_count > 0:
             raise HTTPException(
@@ -1500,10 +1522,10 @@ def delete_inspection(inspection_id: int):
 
         # 3.3.5. Xoa ban ghi lich su
         cursor.execute(
-            """
+            sql("""
             DELETE FROM inspections
             WHERE id = ?
-            """,
+            """),
             (inspection_id,)
         )
 
@@ -1601,11 +1623,11 @@ def create_maintenance(data: MaintenanceCreate):
 
         # Kiem tra may CNC ton tai
         machine = cursor.execute(
-            """
+            sql("""
             SELECT id, machine_code
             FROM machines
             WHERE id = ?
-            """,
+            """),
             (data.machine_id,)
         ).fetchone()
 
@@ -1622,11 +1644,11 @@ def create_maintenance(data: MaintenanceCreate):
         if data.inspection_id is not None:
 
             inspection = cursor.execute(
-                """
+                sql("""
                 SELECT id, machine_id
                 FROM inspections
                 WHERE id = ?
-                """,
+                """),
                 (data.inspection_id,)
             ).fetchone()
 
@@ -1651,7 +1673,7 @@ def create_maintenance(data: MaintenanceCreate):
 
         # Them cong viec bao tri
         cursor.execute(
-            """
+            sql("""
             INSERT INTO maintenance (
                 machine_id,
                 inspection_id,
@@ -1663,7 +1685,7 @@ def create_maintenance(data: MaintenanceCreate):
                 notes, assignee, priority
             )
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
+            """),
             (
                 data.machine_id,
                 data.inspection_id,
@@ -1676,7 +1698,7 @@ def create_maintenance(data: MaintenanceCreate):
             )
         )
 
-        maintenance_id = cursor.lastrowid
+        maintenance_id = inserted_id(cursor)
 
         conn.commit()
 
@@ -1758,18 +1780,18 @@ def get_maintenance_list(
 
     try:
         # 4.2.3. Dem tong so cong viec phu hop
-        total = conn.execute(
-            f"""
+        total = scalar(conn.execute(
+            sql(f"""
             SELECT COUNT(*)
             FROM maintenance AS mt
             {where_clause}
-            """,
+            """),
             params
-        ).fetchone()[0]
+        ).fetchone())
 
         # 4.2.4. Lay danh sach cong viec bao tri
         rows = conn.execute(
-            f"""
+            sql(f"""
             SELECT
                 mt.id,
                 mt.machine_id,
@@ -1793,7 +1815,7 @@ def get_maintenance_list(
             {where_clause}
             ORDER BY mt.scheduled_date ASC, mt.id DESC
             LIMIT ? OFFSET ?
-            """,
+            """),
             params + [limit, offset]
         ).fetchall()
 
@@ -1896,7 +1918,7 @@ def get_maintenance_detail(
         # Lay mot ban ghi duy nhat, hoac None neu khong co.
 
         row = conn.execute(
-            """
+            sql("""
             SELECT
                 mt.id,
                 mt.machine_id,
@@ -1925,7 +1947,7 @@ def get_maintenance_detail(
                 ON mt.inspection_id = i.id
 
             WHERE mt.id = ?
-            """,
+            """),
             (maintenance_id,)
         ).fetchone()
 
@@ -2146,11 +2168,11 @@ def update_maintenance(
         # 4.4.10. Kiem tra cong viec bao tri co ton tai
         # Neu ID khong co trong Database, tra HTTP 404.
         existing = cursor.execute(
-            """
+            sql("""
             SELECT *
             FROM maintenance
             WHERE id = ?
-            """,
+            """),
             (maintenance_id,)
         ).fetchone()
 
@@ -2239,11 +2261,11 @@ def update_maintenance(
         params.append(maintenance_id)
 
         cursor.execute(
-            f"""
+            sql(f"""
             UPDATE maintenance
             SET {set_clause}
             WHERE id = ?
-            """,
+            """),
             params
         )
 
@@ -2255,7 +2277,7 @@ def update_maintenance(
         # INNER JOIN giup lay them thong tin ma va ten may.
         # Tra du lieu moi de Frontend cap nhat giao dien ngay.
         updated = cursor.execute(
-            """
+            sql("""
             SELECT
                 mt.*,
                 m.machine_code,
@@ -2264,7 +2286,7 @@ def update_maintenance(
             INNER JOIN machines AS m
                 ON mt.machine_id = m.id
             WHERE mt.id = ?
-            """,
+            """),
             (maintenance_id,)
         ).fetchone()
 
@@ -2334,7 +2356,7 @@ def delete_maintenance(
         # Dau ? giup truyen ID an toan, tranh SQL Injection.
         # fetchone() tra ve None neu khong tim thay ban ghi.
         maintenance = cursor.execute(
-            """
+            sql("""
             SELECT
                 id,
                 machine_id,
@@ -2343,7 +2365,7 @@ def delete_maintenance(
                 status
             FROM maintenance
             WHERE id = ?
-            """,
+            """),
             (maintenance_id,)
         ).fetchone()
 
@@ -2367,10 +2389,10 @@ def delete_maintenance(
         # Cau lenh nay chi tac dong den bang maintenance.
         # Khong xoa ban ghi trong machines hay inspections.
         cursor.execute(
-            """
+            sql("""
             DELETE FROM maintenance
             WHERE id = ?
-            """,
+            """),
             (maintenance_id,)
         )
 
@@ -2441,28 +2463,28 @@ def get_reports_summary():
         # 5.1.3. Dem tong so may CNC trong he thong
         # COUNT(*) dem tat ca ban ghi trong bang machines.
         # fetchone()[0] lay gia tri dem tu ket qua SQL.
-        total_machines = conn.execute(
-            """
+        total_machines = scalar(conn.execute(
+            sql("""
             SELECT COUNT(*)
             FROM machines
-            """
-        ).fetchone()[0]
+            """)
+        ).fetchone())
 
         # 5.1.4. Dem tong so luot kiem tra va du doan
         # Moi ban ghi inspections tuong ung mot luot du doan.
         # Bao gom ca du doan co va khong gan voi may CNC.
-        total_inspections = conn.execute(
-            """
+        total_inspections = scalar(conn.execute(
+            sql("""
             SELECT COUNT(*)
             FROM inspections
-            """
-        ).fetchone()[0]
+            """)
+        ).fetchone())
 
         # 5.1.5. Thong ke so luot du doan theo muc rui ro
         # SUM(CASE WHEN ...) dem tung nhom Normal/Warning/Danger.
         # COALESCE(..., 0) tra ve 0 neu bang chua co du lieu.
         risk_row = conn.execute(
-            """
+            sql("""
             SELECT
                 COALESCE(
                     SUM(CASE WHEN risk_level = 'Normal'
@@ -2480,40 +2502,40 @@ def get_reports_summary():
                 ) AS danger_count
 
             FROM inspections
-            """
+            """)
         ).fetchone()
 
         # 5.1.6. Tinh so luot du doan co nguy co hong
         # predicted_class = 1 nghia la mo hinh du doan hong.
         # Gia tri nay khac voi nhom muc do rui ro risk_level.
-        predicted_failure_count = conn.execute(
-            """
+        predicted_failure_count = scalar(conn.execute(
+            sql("""
             SELECT COUNT(*)
             FROM inspections
             WHERE predicted_class = 1
-            """
-        ).fetchone()[0]
+            """)
+        ).fetchone())
 
         # 5.1.7. Tinh xac suat hong trung binh
         # AVG() tinh trung binh failure_probability.
         # COALESCE dam bao tra ve 0 khi chua co lich su.
-        average_failure_probability = conn.execute(
-            """
+        average_failure_probability = scalar(conn.execute(
+            sql("""
             SELECT COALESCE(
                 AVG(failure_probability), 0
             )
             FROM inspections
-            """
-        ).fetchone()[0]
+            """)
+        ).fetchone())
 
         # 5.1.8. Dem tong so cong viec bao tri
         # Bao gom tat ca trang thai cua cong viec.
-        total_maintenance = conn.execute(
-            """
+        total_maintenance = scalar(conn.execute(
+            sql("""
             SELECT COUNT(*)
             FROM maintenance
-            """
-        ).fetchone()[0]
+            """)
+        ).fetchone())
 
         # 5.1.9. Thong ke cong viec bao tri theo trang thai
         # pending: Cho thuc hien.
@@ -2521,7 +2543,7 @@ def get_reports_summary():
         # completed: Da hoan thanh.
         # cancelled: Da huy.
         maintenance_row = conn.execute(
-            """
+            sql("""
             SELECT
                 COALESCE(
                     SUM(CASE WHEN status = 'pending'
@@ -2544,18 +2566,18 @@ def get_reports_summary():
                 ) AS cancelled_count
 
             FROM maintenance
-            """
+            """)
         ).fetchone()
 
         # 5.1.10. Lay thoi gian du doan gan nhat
         # MAX(created_at) tim thoi diem tao ban ghi moi nhat.
         # Neu chua co du doan, gia tri tra ve la NULL.
-        last_inspection_at = conn.execute(
-            """
+        last_inspection_at = scalar(conn.execute(
+            sql("""
             SELECT MAX(created_at)
             FROM inspections
-            """
-        ).fetchone()[0]
+            """)
+        ).fetchone())
 
         # 5.1.11. Tong hop thong ke thanh cau truc JSON
         # Tach thanh cac nhom de Frontend de xu ly:
@@ -2703,7 +2725,7 @@ def get_reports_trends(
         # ORDER BY:
         # Sap xep ngay tang dan de ve bieu do thoi gian.
         rows = conn.execute(
-            f"""
+            sql(f"""
             SELECT
                 date(created_at) AS report_date,
 
@@ -2740,7 +2762,7 @@ def get_reports_trends(
             GROUP BY date(created_at)
 
             ORDER BY report_date ASC
-            """,
+            """),
             params
         ).fetchall()
 
@@ -2915,14 +2937,14 @@ def get_reports_parameters(
     try:
         # 5.3.10. Dem tong so luot du doan phu hop bo loc
         # COUNT(*) dem so ban ghi inspections thoa dieu kien.
-        total_inspections = conn.execute(
-            f"""
+        total_inspections = scalar(conn.execute(
+            sql(f"""
             SELECT COUNT(*)
             FROM inspections
             {where_clause}
-            """,
+            """),
             params
-        ).fetchone()[0]
+        ).fetchone())
 
         # 5.3.11. Tao danh sach chua ket qua thong ke
         # Moi phan tu se dai dien cho mot thong so van hanh.
@@ -2942,7 +2964,7 @@ def get_reports_parameters(
             # Ten cot lay tu parameter_config co dinh.
             # Gia tri loc van duoc truyen an toan qua params.
             row = conn.execute(
-                f"""
+                sql(f"""
                 SELECT
                     MIN({column}) AS min_value,
                     MAX({column}) AS max_value,
@@ -2950,7 +2972,7 @@ def get_reports_parameters(
                     COUNT({column}) AS valid_count
                 FROM inspections
                 {where_clause}
-                """,
+                """),
                 params
             ).fetchone()
 
@@ -3176,7 +3198,7 @@ async def predict_batch(file: UploadFile = File(...)):
                 # 6.3. Kiem tra may CNC neu co machine_id
                 if data.machine_id is not None:
                     machine = cursor.execute(
-                        "SELECT id FROM machines WHERE id = ?",
+                        sql("SELECT id FROM machines WHERE id = ?"),
                         (data.machine_id,)
                     ).fetchone()
 
@@ -3249,7 +3271,7 @@ async def predict_batch(file: UploadFile = File(...)):
 
                 # 6.6. Luu lich su voi source = batch
                 cursor.execute(
-                    """
+                    sql("""
                     INSERT INTO inspections (
                         machine_id,
                         type,
@@ -3274,7 +3296,7 @@ async def predict_batch(file: UploadFile = File(...)):
                         ?, ?, ?, ?, ?, ?, ?, ?, ?,
                         ?, ?, ?, ?, ?, ?, ?, ?, ?
                     )
-                    """,
+                    """),
                     (
                         data.machine_id,
                         data.Type,
@@ -3309,7 +3331,7 @@ async def predict_batch(file: UploadFile = File(...)):
                     )
                 )
 
-                inspection_id = cursor.lastrowid
+                inspection_id = inserted_id(cursor)
 
                 results.append({
                     "row": row_number,
