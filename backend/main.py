@@ -14,6 +14,7 @@ from fastapi import FastAPI, Query, Path as ApiPath
 from pydantic import BaseModel, Field, ConfigDict
 from backend.database.connection import get_connection
 from models.src.prediction_engine import CNCPredictionEngine
+from backend.auth import install_auth
 
 
 # 2. Xac dinh thu muc goc cua du an
@@ -32,6 +33,8 @@ app = FastAPI(
     description="Backend du doan hu hong may phay CNC cong nghiep",
     version="1.0.0"
 )
+# Install authentication middleware
+install_auth(app)
 
 # ============================================================
 # BUOC 15 - API QUAN LY MAY CNC
